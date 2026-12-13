@@ -8,7 +8,7 @@
   "version": "0.2.0",
   "repository": "https://github.com/fredson-sumi/securo-wise",
   "license": "MIT",
-  "min_securo_version": "0.20.0",
+  "min_securo_version": "0.26.0",
   "runtime": { "entrypoint": "securo_wise.plugin:plugin" },
   "network": [
     {

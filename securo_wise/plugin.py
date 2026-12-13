@@ -1,6 +1,8 @@
 """Securo calls `plugin.sync(params, context)` in its plugin runner.
 
 - `context.secrets["token"]`: the person's read-only Wise API token
+- `context.securo["timezone"]`: the IANA name of the workspace's timezone,
+  which dates each transaction (D12)
 
 `sync` returns `{"state": ..., "data": ...}`: `data` holds the records for
 Securo to write as a connected bank. Securo keeps the returned `state` only
@@ -22,8 +24,9 @@ activity again.
 from __future__ import annotations
 
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from typing import Any, Callable
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from securo_wise import activity, mapping, payload
 from securo_wise.client import API, Http, OutOfTime, WiseClient
@@ -51,6 +54,17 @@ def token(context: Any) -> str:
     return value
 
 
+def zone(context: Any) -> tzinfo:
+    """The workspace's timezone from Securo, or UTC when Securo names none this host knows (D12)."""
+    name = str((getattr(context, "securo", None) or {}).get("timezone") or "").strip()
+    if not name:
+        return timezone.utc
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError):
+        return timezone.utc
+
+
 def profiles_with_balances(wise: WiseClient) -> list[tuple[dict[str, Any], list[dict[str, Any]]]]:
     """Every profile the token can see, each with its balances."""
     profiles = wise.get("/v2/profiles")
@@ -75,9 +89,10 @@ def _iso(moment: datetime) -> str:
 class _Run:
     """One call's reading of the feed: what it found, and where each profile got to."""
 
-    def __init__(self, wise: WiseClient, state: dict[str, Any], now: datetime) -> None:
+    def __init__(self, wise: WiseClient, state: dict[str, Any], now: datetime, zone: tzinfo = timezone.utc) -> None:
         self.wise = wise
         self.now = now
+        self.zone = zone
         self.profiles: dict[str, dict[str, Any]] = dict(state.get("profiles") or {})
         self.pending: dict[str, list] = dict(state.get("pending") or {})
         self.records: dict[str, dict[str, dict[str, Any]]] = {}
@@ -157,7 +172,7 @@ class _Run:
                 continue
             resumed = False
             for item in page["activities"]:
-                parsed = activity.parse(item)
+                parsed = activity.parse(item, self.zone)
                 if parsed.status is None:
                     self.cancel(profile["id"], parsed)
                 for account_key, record in mapping.transactions(parsed, lookup):
@@ -189,7 +204,7 @@ class Wise:
     def sync(self, params: dict[str, Any], context: Any) -> dict[str, Any]:
         wise = self.client(context)
         profiles = profiles_with_balances(wise)
-        run = _Run(wise, dict(params.get("state") or {}), self._now())
+        run = _Run(wise, dict(params.get("state") or {}), self._now(), zone(context))
         for profile, balances in profiles:
             if run.stopped:
                 break  # the next sync continues with this profile

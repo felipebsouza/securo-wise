@@ -1,8 +1,10 @@
 """Parsing one feed item. Every format here was seen in Wise's answers (docs/wise-api.md); values are made up (D3)."""
 from __future__ import annotations
 
+import time
 from datetime import date
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -72,7 +74,7 @@ def test_two_amounts_that_disagree_on_direction_fail():
         parse(_item(primaryAmount="<positive>+ 10 USD</positive>", secondaryAmount="10 USD"))
 
 
-def test_the_day_is_the_utc_day_wise_created_it():
+def test_the_day_is_the_utc_day_wise_created_it_when_no_zone_is_given():
     assert parse(_item(createdOn="2026-11-10T23:59:59.999Z")).day == date(2026, 11, 10)
     with pytest.raises(WiseError, match="date"):
         parse(_item(createdOn="10/11/2026"))
@@ -86,3 +88,35 @@ def test_a_payment_from_several_balances_fails_saying_so():
             "secondaryAmount": "USD, NZD", "status": "COMPLETED", "createdOn": "2026-12-08T23:37:35.830Z"}
     with pytest.raises(WiseError, match=r"CARD_PAYMENT on 2026-12-08 of 20 NZD was paid from more than one balance \(USD, NZD\)"):
         parse(item)
+
+
+@pytest.mark.parametrize(
+    ("created", "zone", "day"),
+    [
+        ("2026-11-11T01:30:00.000Z", "America/Sao_Paulo", date(2026, 11, 10)),  # 22:30 the evening before
+        ("2026-11-10T16:00:00.000Z", "America/Sao_Paulo", date(2026, 11, 10)),
+        ("2026-11-10T23:30:00.000Z", "Asia/Tokyo", date(2026, 11, 11)),  # 08:30 the next morning
+    ],
+)
+def test_the_day_is_the_workspace_s_day(created, zone, day):
+    assert parse(_item(createdOn=created), ZoneInfo(zone)).day == day
+
+
+def test_a_payment_from_several_balances_names_the_workspace_s_day():
+    item = _item(createdOn="2026-11-11T01:30:00.000Z", secondaryAmount="USD, EUR")
+    with pytest.raises(WiseError, match="on 2026-11-10 of"):
+        parse(item, ZoneInfo("America/Sao_Paulo"))
+
+
+@pytest.mark.parametrize("host", ["America/Sao_Paulo", "Asia/Tokyo"])
+def test_a_timestamp_without_an_offset_is_utc_whatever_the_host_s_zone(monkeypatch, host):
+    # A naive datetime's astimezone() reads it as the host's local time: pin the host off UTC.
+    monkeypatch.setenv("TZ", host)
+    time.tzset()
+    try:
+        assert parse(_item(createdOn="2026-11-10T23:59:59.999")).day == date(2026, 11, 10)
+        assert parse(_item(createdOn="2026-11-10T23:30:00.000"), ZoneInfo("Asia/Tokyo")).day == date(2026, 11, 11)
+        assert parse(_item(createdOn="2026-11-11T01:30:00.000"), ZoneInfo("America/Sao_Paulo")).day == date(2026, 11, 10)
+    finally:
+        monkeypatch.undo()
+        time.tzset()

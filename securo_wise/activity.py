@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone, tzinfo
 from decimal import Decimal
 from typing import Any
 
@@ -74,16 +74,25 @@ def plain(text: str) -> str:
     return re.sub(r"\s+", " ", _TAG.sub("", text or "")).strip()
 
 
-def parse(item: dict[str, Any]) -> Activity:
+def parse(item: dict[str, Any], zone: tzinfo = timezone.utc) -> Activity:
+    """One feed item, dated by its calendar day in `zone`, the workspace's timezone (D12)."""
     status_text = str(item.get("status") or "")
     if status_text not in STATUS:
         raise WiseError(f"Wise sent an activity with a status this plugin doesn't know: {status_text!r}.")
+    created = str(item.get("createdOn") or "")  # a UTC timestamp
+    try:
+        moment = datetime.fromisoformat(created.replace("Z", "+00:00"))
+    except ValueError:
+        raise WiseError(f"Wise sent an activity date this plugin doesn't know: {masked(created)!r}.") from None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    day = moment.astimezone(zone).date()
     primary, incoming = parse_amount(str(item.get("primaryAmount") or ""))
     secondary_text = str(item.get("secondaryAmount") or "")
     secondary = None
     if _SPLIT.fullmatch(_TAG.sub("", secondary_text).strip()):
         raise WiseError(
-            f"A Wise {item.get('type') or 'activity'} on {str(item.get('createdOn') or '')[:10]} of "
+            f"A Wise {item.get('type') or 'activity'} on {day.isoformat()} of "
             f"{primary.value} {primary.currency} was paid from more than one balance "
             f"({_TAG.sub('', secondary_text).strip()}). Wise's activity feed doesn't say how much came "
             "from each, so this plugin can't record it on the right balances."
@@ -92,11 +101,6 @@ def parse(item: dict[str, Any]) -> Activity:
         secondary, secondary_in = parse_amount(secondary_text)
         if secondary_in != incoming:
             raise WiseError(f"Wise sent an activity whose two amounts disagree on direction: {masked(secondary_text)!r}.")
-    created = str(item.get("createdOn") or "")  # the UTC day (D12)
-    try:
-        day = datetime.fromisoformat(created.replace("Z", "+00:00")).date()
-    except ValueError:
-        raise WiseError(f"Wise sent an activity date this plugin doesn't know: {masked(created)!r}.") from None
     resource = item.get("resource") or {}
     return Activity(
         id=str(item["id"]),

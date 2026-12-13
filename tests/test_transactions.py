@@ -16,8 +16,8 @@ CONTEXT = SimpleNamespace(secrets={"token": "0000-fake-token"}, config={}, secur
 EDGE = load("edge_cases.json")
 
 
-def sync(routes: dict | None = None, **kwargs) -> dict:
-    return Wise(http=FakeWise(routes), **kwargs).sync({"state": {}}, CONTEXT)["data"]
+def sync(routes: dict | None = None, context: SimpleNamespace = CONTEXT, **kwargs) -> dict:
+    return Wise(http=FakeWise(routes), **kwargs).sync({"state": {}}, context)["data"]
 
 
 def by_account(data: dict) -> dict[str, dict[str, tuple]]:
@@ -191,3 +191,24 @@ def test_a_closed_currency_still_takes_its_old_activity():
     nzd = accounts["wise:10000002:50000029"]
     assert sorted(v[:3] for v in nzd.values()) == [("credit", "20", "NZD"), ("debit", "20", "NZD")]
     assert accounts["wise:10000002:50000021"]["wise:10000002:activity-nzd-2"][:3] == ("debit", "11.5", "USD")
+
+
+def _context(zone_name: str) -> SimpleNamespace:
+    return SimpleNamespace(secrets=CONTEXT.secrets, config={}, securo={"timezone": zone_name})
+
+
+def _dates(data: dict) -> dict[str, str]:
+    return {t["external_id"]: t["date"] for a in data["accounts"] for t in a["transactions"]}
+
+
+def test_transactions_are_dated_in_the_workspace_s_timezone():
+    utc = _dates(sync())
+    tokyo = _dates(sync(context=_context("Asia/Tokyo")))
+    assert utc["wise:10000002:activity-0003"] == "2026-11-10"  # 16:00 UTC
+    assert tokyo["wise:10000002:activity-0003"] == "2026-11-11"  # 01:00 in Tokyo
+    assert utc.keys() == tokyo.keys()
+
+
+@pytest.mark.parametrize("zone_name", ["", "Not/A_Zone", "../etc/passwd", "UTC"])
+def test_a_missing_or_unknown_timezone_dates_in_utc(zone_name):
+    assert _dates(sync(context=_context(zone_name))) == _dates(sync())

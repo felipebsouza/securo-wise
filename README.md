@@ -42,7 +42,7 @@ The plugin can't read Wise's balance statements either way: outside the US, Cana
 
 ## Set up Securo
 
-Your Securo instance needs plugins with code turned on (`PLUGINS_ENABLED=true` and the `plugins` Compose profile), Securo **0.20.0 or later**. See [Securo's plugin docs](https://docs.usesecuro.com/docs/features/plugins).
+Your Securo instance needs plugins with code turned on (`PLUGINS_ENABLED=true` and the `plugins` Compose profile), Securo **0.26.0 or later**. See [Securo's plugin docs](https://docs.usesecuro.com/docs/features/plugins).
 
 1. As the workspace owner, install **Wise** from the plugin catalog.
 2. On **Accounts**, click **+ Connect Bank**, pick **Wise API token** under "From your plugins", and paste the token.
@@ -50,7 +50,7 @@ Your Securo instance needs plugins with code turned on (`PLUGINS_ENABLED=true` a
 
 If the token stops working (revoked, or Wise refuses it), the connection asks for it again: use **Reconnect** under Bank Connections and paste a new one. Disconnecting removes the accounts, as for any connected bank.
 
-Dates are the day Wise recorded each activity in UTC, so something done late in the evening west of UTC can show the next day.
+Dates are the day Wise recorded each activity in your workspace's timezone, as Securo has it set. A transaction keeps the date it was first synced with: changing the timezone, or updating from an earlier version of this plugin, which dated in UTC, dates only activity Securo hasn't stored yet.
 
 ## What it can reach
 
