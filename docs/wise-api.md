@@ -60,7 +60,7 @@ Each activity has these fields:
 | `TRANSFER` | `TRANSFER` | `<strong>{recipient}</strong>` / `Sent` | out |
 | `TRANSFER` | `TRANSFER` | `<strong>{sender}</strong>` / `""` | in (`<positive>`) |
 | `CARD_PAYMENT` | `CARD_TRANSACTION` | `<strong>{merchant}</strong>` / `""` | out |
-| `BALANCE_DEPOSIT` | `TRANSFER` | `To <strong>{CCY}</strong>` / `Added` | in |
+| `BALANCE_DEPOSIT` | `TRANSFER` | `To <strong>{CCY}</strong>` / `Added` | in; `secondaryAmount`, when present, is what was paid from outside Wise |
 | `BANK_DETAILS_ORDER` | `BANK_DETAILS_ORDER` | `For <strong>your account details</strong>` / `""` | out (the account-details fee) |
 
 Every status seen was `COMPLETED`. The docs also list `REQUIRES_ATTENTION`, `IN_PROGRESS`, `UPCOMING` and `CANCELLED`.
@@ -83,6 +83,7 @@ These rules were checked against the transfer details and quotes of every transf
    - **Outgoing with a `secondaryAmount`:** that amount equals the transfer's `sourceValue` plus the quote's BALANCE fee, which is the total taken from the balance. This held in 5 of 5 cases, including one cross-currency send.
    - **Outgoing without a `secondaryAmount`:** `primaryAmount` equals `sourceValue` and the fee is 0. This held in 5 of 5 cases.
    - **Incoming:** `primaryAmount` equals `sourceValue`, and there is never a `secondaryAmount`.
+   - **Deposit paid in another currency** (not in this sample; from a reporter's production account): `primaryAmount` is what was added, with `<positive>`, and `secondaryAmount` is what the person paid from a bank outside Wise, without it, such as `<positive>+ 100 EUR</positive>` / `612.34 BRL`. Only the primary reached a balance. Wise's app shows the same two amounts, and the payment left the reporter's other bank, not a Wise balance. Wise's reference for the endpoint describes the same case: "Topping up 100 USD balance with 80 GBP", `100 USD` primary and `80 GBP` secondary.
 2. **On an outgoing send, `primaryAmount` is what the recipient got.** For a same-currency send that is `sourceValue`. For a cross-currency send it is the `targetValue` in the target currency: a USD→BRL send showed `primaryAmount` in BRL and `secondaryAmount` in USD.
 3. **The balance is the one whose currency matches the balance-side amount.** Outgoing transfers have `sourceAccount: null`, so the currency is the only link. Incoming transfers can also be checked against `targetAccount` = `recipientId`. With one STANDARD balance per currency, the currency is enough. Jars would make it ambiguous.
 4. **The fee is `secondaryAmount − primaryAmount` on a same-currency send.** On a cross-currency send it is the quote's BALANCE fee. Both are optional detail; the balance movement doesn't need them.

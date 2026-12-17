@@ -132,6 +132,8 @@ def transactions(activity: Activity, balances: Balances) -> list[tuple[str, dict
     fee = _fee(activity)
     if fee is not None:
         record["raw_data"]["fee"] = number(fee)
+    if activity.paid is not None:  # a deposit's cost outside Wise, for reference (D16)
+        record["raw_data"].update({"paid_amount": number(activity.paid.value), "paid_currency": activity.paid.currency})
     return [(balances.account(balance), record)]
 
 

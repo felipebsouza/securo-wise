@@ -105,6 +105,44 @@ def test_a_large_send_keeps_every_digit():
     assert record[1:4] == ("debit", "1250412.8", "GBP")
 
 
+def _deposit(**overrides) -> dict:
+    return {"id": "deposit-1", "type": "BALANCE_DEPOSIT", "resource": {"type": "TRANSFER", "id": "91000009"},
+            "title": "To <strong>EUR</strong>", "description": "Added", "primaryAmount": "<positive>+ 100 EUR</positive>",
+            "secondaryAmount": "612.34 BRL", "status": "COMPLETED", "createdOn": "2026-11-18T21:40:00.000Z", **overrides}
+
+
+def test_a_deposit_paid_in_another_currency_is_one_credit_for_what_was_added():
+    # The profile has no BRL balance: what was paid came from outside Wise and needs none.
+    (account, record), = transactions(parse(_deposit()), Balances(10000001, EDGE["balances"]))
+    assert account == "wise:10000001:51000001"
+    assert (record["type"], record["amount"], record["currency"], record["status"]) == ("credit", "100", "EUR", "posted")
+    assert (record["raw_data"]["paid_amount"], record["raw_data"]["paid_currency"]) == ("612.34", "BRL")
+
+
+def test_a_deposit_paid_in_a_currency_the_profile_holds_leaves_that_balance_alone():
+    lookup = Balances(10000001, EDGE["balances"])
+    (account, record), = transactions(parse(_deposit(secondaryAmount="85.10 GBP")), lookup)
+    assert (account, record["type"], record["amount"], record["currency"]) == ("wise:10000001:51000001", "credit", "100", "EUR")
+
+
+def test_a_deposit_wise_hasnt_received_or_cancelled_follows_its_status():
+    lookup = Balances(10000001, EDGE["balances"])
+    (_, record), = transactions(parse(_deposit(status="IN_PROGRESS")), lookup)
+    assert record["status"] == "pending"
+    assert transactions(parse(_deposit(status="CANCELLED")), lookup) == []
+
+
+def test_a_deposit_paid_in_another_currency_doesnt_stop_the_rest_of_the_sync():
+    routes = load()
+    feed = routes["/v1/profiles/10000002/activities?size=100"]["activities"]
+    before = by_account(sync())
+    feed.insert(0, _deposit())
+    after = by_account(sync(routes))
+    assert after["wise:10000002:50000023"] == {"wise:10000002:deposit-1": ("credit", "100", "EUR", "2026-11-18", "posted")}
+    assert {k: v for k, v in after.items() if k != "wise:10000002:50000023"} == {
+        k: v for k, v in before.items() if k != "wise:10000002:50000023"}
+
+
 def test_a_move_between_balances_it_cant_tell_apart_fails():
     two_jars = EDGE["balances"] + [{**EDGE["balances"][3], "id": 51000005, "name": "Car"}]
     with pytest.raises(WiseError, match="can't tell which one it came from"):

@@ -29,6 +29,10 @@ STATUS = {
 }
 
 
+#: Money the person adds to a balance from outside Wise.
+DEPOSIT = "BALANCE_DEPOSIT"
+
+
 @dataclass(frozen=True)
 class Amount:
     value: Decimal
@@ -50,6 +54,8 @@ class Activity:
     day: date
     #: The balances' currencies when Wise paid it from several, with no amount for each (D15).
     paid_from: tuple[str, ...] = ()
+    #: On a deposit, what the person paid from outside Wise, when the feed says it. No balance moved by it (D16).
+    paid: Amount | None = None
 
     @property
     def balance_amount(self) -> Amount:
@@ -93,12 +99,15 @@ def parse(item: dict[str, Any], zone: tzinfo = timezone.utc) -> Activity:
     secondary_text = str(item.get("secondaryAmount") or "")
     secondary = None
     paid_from: tuple[str, ...] = ()
+    paid = None
     split = _TAG.sub("", secondary_text).strip()
     if _SPLIT.fullmatch(split):
         paid_from = tuple(re.findall(r"[A-Z]{3}", split))
     elif secondary_text:
         secondary, secondary_in = parse_amount(secondary_text)
-        if secondary_in != incoming:
+        if item.get("type") == DEPOSIT and incoming and not secondary_in:
+            paid, secondary = secondary, None  # paid from a bank outside Wise: only the primary reached a balance (D16)
+        elif secondary_in != incoming:
             raise WiseError(f"Wise sent an activity whose two amounts disagree on direction: {masked(secondary_text)!r}.")
     resource = item.get("resource") or {}
     return Activity(
@@ -114,4 +123,5 @@ def parse(item: dict[str, Any], zone: tzinfo = timezone.utc) -> Activity:
         status=STATUS[status_text],
         day=day,
         paid_from=paid_from,
+        paid=paid,
     )
