@@ -74,6 +74,23 @@ def test_two_amounts_that_disagree_on_direction_fail():
         parse(_item(primaryAmount="<positive>+ 10 USD</positive>", secondaryAmount="10 USD"))
 
 
+def test_a_deposit_paid_in_another_currency_moves_the_balance_by_what_was_added():
+    # As Wise shows it: "To EUR", "Added", + 100 EUR, with the 612.34 BRL paid from a bank outside Wise below.
+    added = parse(_item(type="BALANCE_DEPOSIT", title="To <strong>EUR</strong>", description="Added",
+                        primaryAmount="<positive>+ 100 EUR</positive>", secondaryAmount="612.34 BRL"))
+    assert added.incoming and added.balance_amount == Amount(Decimal("100"), "EUR")
+    assert added.paid == Amount(Decimal("612.34"), "BRL")
+
+
+def test_only_a_deposit_may_have_amounts_that_disagree_on_direction():
+    # On a deposit the other way round, or any other type, which amount moved the balance isn't known.
+    outgoing = {"primaryAmount": "100 EUR", "secondaryAmount": "<positive>+ 612.34 BRL</positive>"}
+    incoming = {"primaryAmount": "<positive>+ 100 EUR</positive>", "secondaryAmount": "612.34 BRL"}
+    for item in (_item(type="BALANCE_DEPOSIT", **outgoing), _item(type="CARD_PAYMENT", **incoming), _item(type="TRANSFER", **incoming)):
+        with pytest.raises(WiseError, match="disagree on direction"):
+            parse(item)
+
+
 def test_the_day_is_the_utc_day_wise_created_it_when_no_zone_is_given():
     assert parse(_item(createdOn="2026-11-10T23:59:59.999Z")).day == date(2026, 11, 10)
     with pytest.raises(WiseError, match="date"):
