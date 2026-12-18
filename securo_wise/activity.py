@@ -106,7 +106,9 @@ def parse(item: dict[str, Any], zone: tzinfo = timezone.utc) -> Activity:
     elif secondary_text:
         secondary, secondary_in = parse_amount(secondary_text)
         if item.get("type") == DEPOSIT and incoming and not secondary_in:
-            paid, secondary = secondary, None  # paid from a bank outside Wise: only the primary reached a balance (D16)
+            # Paid from a bank outside Wise: only the primary reached a balance (D16).
+            paid = secondary
+            secondary = None
         elif secondary_in != incoming:
             raise WiseError(f"Wise sent an activity whose two amounts disagree on direction: {masked(secondary_text)!r}.")
     resource = item.get("resource") or {}

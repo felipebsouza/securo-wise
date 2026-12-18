@@ -91,6 +91,18 @@ def test_only_a_deposit_may_have_amounts_that_disagree_on_direction():
             parse(item)
 
 
+@pytest.mark.parametrize(
+    ("primary", "secondary"),
+    [("<positive>+ 100 EUR</positive>", "<positive>+ 612.34 BRL</positive>"), ("100 EUR", "612.34 BRL")],
+    ids=["both incoming", "both outgoing"],
+)
+def test_a_deposit_whose_amounts_agree_on_direction_still_moves_by_the_secondary(primary, secondary):
+    # D16 is only for an incoming primary with a secondary that isn't; everything else keeps D5.
+    parsed = parse(_item(type="BALANCE_DEPOSIT", primaryAmount=primary, secondaryAmount=secondary))
+    assert parsed.balance_amount == Amount(Decimal("612.34"), "BRL")
+    assert parsed.paid is None
+
+
 def test_the_day_is_the_utc_day_wise_created_it_when_no_zone_is_given():
     assert parse(_item(createdOn="2026-11-10T23:59:59.999Z")).day == date(2026, 11, 10)
     with pytest.raises(WiseError, match="date"):

@@ -60,7 +60,7 @@ Each activity has these fields:
 | `TRANSFER` | `TRANSFER` | `<strong>{recipient}</strong>` / `Sent` | out |
 | `TRANSFER` | `TRANSFER` | `<strong>{sender}</strong>` / `""` | in (`<positive>`) |
 | `CARD_PAYMENT` | `CARD_TRANSACTION` | `<strong>{merchant}</strong>` / `""` | out |
-| `BALANCE_DEPOSIT` | `TRANSFER` | `To <strong>{CCY}</strong>` / `Added` | in; `secondaryAmount`, when present, is what was paid from outside Wise |
+| `BALANCE_DEPOSIT` | `TRANSFER` | `To <strong>{CCY}</strong>` / `Added` | in; `secondaryAmount`, when it isn't `<positive>`, is what was paid from outside Wise |
 | `BANK_DETAILS_ORDER` | `BANK_DETAILS_ORDER` | `For <strong>your account details</strong>` / `""` | out (the account-details fee) |
 
 Every status seen was `COMPLETED`. The docs also list `REQUIRES_ATTENTION`, `IN_PROGRESS`, `UPCOMING` and `CANCELLED`.
