@@ -25,7 +25,7 @@ def run(routes: dict, state: dict | None = None, *, now=NOW, http=None, clock=No
 
 
 def ids(data: dict) -> set[str]:
-    return {t["external_id"] for a in data["accounts"] for t in a["transactions"]}
+    return {t["external_id"] for a in data["accounts"] for t in a["transactions"] or []}
 
 
 def paged() -> dict:
@@ -81,6 +81,26 @@ def test_a_long_history_continues_where_the_last_sync_stopped():
     business = {i for i in ids(second) if i.startswith("wise:10000002:")}
     assert not business & ids(first)  # the backfill never sent a business activity twice
     # (the personal profile, already read, re-reads its recent window on purpose)
+
+
+def test_an_account_the_call_didnt_get_to_read_is_unread_and_not_empty(monkeypatch):
+    # The first profile fills the reply: the second's feed is never asked for.
+    with monkeypatch.context() as small:
+        small.setattr(plugin_module, "MAX_TRANSACTIONS", 1)
+        state, first, fake = run(paged())
+    assert not any("10000002/activities" in r for r in fake.requests)
+    for account in first["accounts"]:
+        assert (account["transactions"] is None) == account["external_id"].startswith("wise:10000002:")
+    _, second, _ = run(paged(), state, now=LATER)
+    assert all(account["transactions"] is not None for account in second["accounts"])
+    assert any(account["transactions"] == [] for account in second["accounts"])  # read to the end, and empty
+
+
+def test_a_profile_read_in_part_sends_what_it_found_and_leaves_the_rest_unread():
+    http, clock, _ = _deadline_after("10000002/activities?size=100")
+    _, data, _ = run(paged(), http=http, clock=clock)
+    business = {a["external_id"]: a["transactions"] for a in data["accounts"] if a["external_id"].startswith("wise:10000002:")}
+    assert any(business.values()) and None in business.values() and [] not in business.values()
 
 
 def test_a_reply_stops_before_securos_transaction_cap(monkeypatch):

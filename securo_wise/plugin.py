@@ -187,6 +187,9 @@ class _Run:
             cursor = page.get("cursor")
             if not cursor:
                 self.profiles[key] = {"since": started}
+                # Only a read that got to the end can tell an empty account from an unread one (D18).
+                for balance in balances:
+                    self.records.setdefault(lookup.account(balance), {})
                 return
 
 

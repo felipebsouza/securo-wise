@@ -25,7 +25,7 @@ def sync(routes: dict | None = None, context: SimpleNamespace = CONTEXT, **kwarg
 def by_account(data: dict) -> dict[str, dict[str, tuple]]:
     return {
         a["external_id"]: {t["external_id"]: (t["type"], t["amount"], t["currency"], t["date"], t["status"])
-                           for t in a["transactions"]}
+                           for t in a["transactions"] or []}
         for a in data["accounts"]
     }
 

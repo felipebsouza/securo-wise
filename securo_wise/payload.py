@@ -67,14 +67,14 @@ def build(
 ) -> dict[str, Any]:
     """The contract payload: each profile's balances, with `transactions` keyed by account external id.
 
-    Without `transactions`, accounts carry none (not fetched). With it, an
-    account that had no activity gets `[]`.
+    An account missing from it, or every account without it, gets null: not
+    read. One that was read and had no activity is there with `[]` (D18).
     """
     return {
         "contract": CONTRACT,
         "accounts": [
             account(profile, balance,
-                    None if transactions is None else transactions.get(account_id(profile["id"], balance["id"]), []))
+                    None if transactions is None else transactions.get(account_id(profile["id"], balance["id"])))
             for profile, balances in profiles for balance in balances
         ],
     }
